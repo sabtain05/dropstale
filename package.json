@@ -1,0 +1,64 @@
+{
+  "name": "dropstale",
+  "version": "1.0.0",
+  "description": "Zero-dependency, framework-agnostic request deduplicator and auto-canceling async controller for UI search, filtering, and tab switching.",
+  "keywords": [
+    "abortcontroller",
+    "race-condition",
+    "debounce",
+    "deduplicate",
+    "dedupe",
+    "cancel",
+    "stale",
+    "async",
+    "fetch",
+    "search",
+    "pagination",
+    "typescript",
+    "zero-dependency"
+  ],
+  "homepage": "https://github.com/sabtain05/dropstale#readme",
+  "bugs": {
+    "url": "https://github.com/sabtain05/dropstale/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sabtain05/dropstale.git"
+  },
+  "license": "MIT",
+  "author": "Sabtain Ali <sabtainalipk144@gmail.com>",
+  "sideEffects": false,
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/dropstale.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm test"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}
