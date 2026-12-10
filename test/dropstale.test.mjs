@@ -345,6 +345,68 @@ describe('dropstale', () => {
     assert.equal(calls, 2);
   });
 
+  it('releases idle key slots after leading debounce windows expire', async () => {
+    const NativeMap = globalThis.Map;
+    const nativeSetTimeout = globalThis.setTimeout;
+    const nativeClearTimeout = globalThis.clearTimeout;
+    const nativeNow = Date.now;
+    const trackedMaps = [];
+    const scheduledTimers = [];
+    const cancelledTimers = new Set();
+    const keyCount = 20;
+    const startAt = 1000;
+    let nextTimerId = 0;
+    let requests;
+
+    try {
+      globalThis.Map = class extends NativeMap {
+        constructor(...args) {
+          super(...args);
+          trackedMaps.push(this);
+        }
+      };
+      globalThis.setTimeout = (callback, delayMs) => {
+        const id = ++nextTimerId;
+        scheduledTimers.push({ id, callback, delayMs });
+        return id;
+      };
+      globalThis.clearTimeout = (id) => {
+        cancelledTimers.add(id);
+      };
+      Date.now = () => startAt;
+
+      const ctrl = createDropStale({ debounceMs: 25, leading: true });
+      requests = Array.from({ length: keyCount }, (_, index) =>
+        ctrl.runSafe(`unique-${index}`, () => index)
+      );
+    } finally {
+      globalThis.Map = NativeMap;
+      globalThis.setTimeout = nativeSetTimeout;
+      globalThis.clearTimeout = nativeClearTimeout;
+      Date.now = nativeNow;
+    }
+
+    await Promise.all(requests);
+
+    const slotMap = trackedMaps.find((map) => map.size === keyCount);
+    assert.ok(slotMap);
+    assert.equal(scheduledTimers.length, keyCount);
+    assert.ok(scheduledTimers.every((timer) => timer.delayMs === 25));
+
+    Date.now = () => startAt + 25;
+    try {
+      for (const timer of scheduledTimers) {
+        if (!cancelledTimers.has(timer.id)) {
+          timer.callback();
+        }
+      }
+    } finally {
+      Date.now = nativeNow;
+    }
+
+    assert.equal(slotMap.size, 0);
+  });
+
   it('serves identical-payload TTL cache hits and supports LRU eviction and invalidation', async () => {
     const ctrl = createDropStale({ cacheTtlMs: 200, maxCacheSize: 2 });
     let calls = 0;

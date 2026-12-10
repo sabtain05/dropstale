@@ -47,7 +47,10 @@ interface KeySlot {
   active: InFlightFlight | null;
   debounced: PendingDebounce | null;
   lastLeadingRunAt: number;
+  leadingTimer: ReturnType<typeof setTimeout> | null;
 }
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 function settleWaiter<T>(waiter: CallerWaiter<T>, result: RunSafeResult<T>): void {
   if (waiter.settled) {
@@ -85,10 +88,51 @@ export function createDropStale(defaultOptions: DropStaleOptions = {}): DropStal
         active: null,
         debounced: null,
         lastLeadingRunAt: 0,
+        leadingTimer: null,
       };
       slots.set(key, slot);
     }
     return slot;
+  }
+
+  function scheduleLeadingReset(
+    key: string,
+    slot: KeySlot,
+    leadingRunAt: number,
+    debounceMs: number
+  ): void {
+    if (slot.leadingTimer !== null) {
+      clearTimeout(slot.leadingTimer);
+      slot.leadingTimer = null;
+    }
+
+    slot.lastLeadingRunAt = leadingRunAt;
+    if (debounceMs <= 0 || Number.isNaN(debounceMs)) {
+      slot.lastLeadingRunAt = 0;
+      return;
+    }
+    if (!Number.isFinite(debounceMs)) {
+      return;
+    }
+
+    let timer: ReturnType<typeof setTimeout>;
+    const reset = (): void => {
+      if (slot.leadingTimer !== timer) {
+        return;
+      }
+      const remaining = debounceMs - (Date.now() - leadingRunAt);
+      if (remaining > 0) {
+        timer = setTimeout(reset, Math.min(remaining, MAX_TIMEOUT_MS));
+        slot.leadingTimer = timer;
+        return;
+      }
+      slot.lastLeadingRunAt = 0;
+      slot.leadingTimer = null;
+      cleanupSlotIfIdle(key, slot);
+    };
+
+    timer = setTimeout(reset, Math.min(debounceMs, MAX_TIMEOUT_MS));
+    slot.leadingTimer = timer;
   }
 
   function cleanupSlotIfIdle(key: string, slot: KeySlot): void {
@@ -410,7 +454,7 @@ export function createDropStale(defaultOptions: DropStaleOptions = {}): DropStal
 
     if (shouldExecuteImmediately) {
       if (leading) {
-        slot.lastLeadingRunAt = now;
+        scheduleLeadingReset(key, slot, now, debounceMs);
       }
       return new Promise<RunSafeResult<T>>((resolve) => {
         const waiter: CallerWaiter<T> = {
@@ -607,6 +651,11 @@ export function createDropStale(defaultOptions: DropStaleOptions = {}): DropStal
     }
     disposed = true;
     abortAll('disposed');
+    for (const slot of slots.values()) {
+      if (slot.leadingTimer !== null) {
+        clearTimeout(slot.leadingTimer);
+      }
+    }
     slots.clear();
     cache.clear();
   }
